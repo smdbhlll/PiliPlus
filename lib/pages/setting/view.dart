@@ -194,7 +194,11 @@ class _SettingPageState extends State<SettingPage> {
         ListTile(
           onTap: () => LoginPageController.switchAccountDialog(context),
           leading: const Icon(Icons.switch_account_outlined),
-          title: Text('切换账号', style: titleStyle),
+          title: Text('账号管理', style: titleStyle),
+          subtitle: Text(
+            '添加账号并分别设置主账号、记录、推荐和取流账号',
+            style: subTitleStyle,
+          ),
         ),
         Obx(
           () => _noAccount.value

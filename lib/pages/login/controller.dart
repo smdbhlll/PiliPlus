@@ -169,18 +169,20 @@ class LoginPageController extends GetxController
       );
       if (result.data['code'] == 0) {
         try {
-          await LoginAccount(
-            BiliCookieJar.fromJson(
-              Map.fromEntries(
-                cookieTextController.text.split(';').map((item) {
-                  final list = item.split('=');
-                  return MapEntry(list.first, list.skip(1).join());
-                }),
+          await Accounts.add(
+            LoginAccount(
+              BiliCookieJar.fromJson(
+                Map.fromEntries(
+                  cookieTextController.text.split(';').map((item) {
+                    final list = item.split('=');
+                    return MapEntry(list.first, list.skip(1).join());
+                  }),
+                ),
               ),
+              null,
+              null,
             ),
-            null,
-            null,
-          ).onChange();
+          );
           if (!Accounts.main.isLogin) await switchAccountDialog(Get.context!);
           SmartDialog.showToast('登录成功');
           Get.back();
@@ -624,12 +626,7 @@ class LoginPageController extends GetxController
       tokenInfo['access_token'],
       tokenInfo['refresh_token'],
     );
-    await Future.wait([account.onChange(), AnonymousAccount().delete()]);
-    for (int i = 0; i < AccountType.values.length; i++) {
-      if (Accounts.accountMode[i].mid == account.mid) {
-        Accounts.accountMode[i] = account;
-      }
-    }
+    await Future.wait([Accounts.add(account), AnonymousAccount().delete()]);
     if (Accounts.main.isLogin) {
       SmartDialog.showToast('登录成功');
     } else {
@@ -638,23 +635,23 @@ class LoginPageController extends GetxController
     }
   }
 
-  static Future<void>? switchAccountDialog(BuildContext context) {
+  static Future<void>? switchAccountDialog(BuildContext pageContext) {
     if (Accounts.account.isEmpty) {
       SmartDialog.showToast('请先登录');
       return Get.toNamed('/loginPage');
     }
-    final colorScheme = ColorScheme.of(context);
+    final colorScheme = ColorScheme.of(pageContext);
     final selectAccount = List.of(Accounts.accountMode);
     final options = {
-      AnonymousAccount(): '0',
+      AnonymousAccount(): '匿名',
       ...Accounts.account.toMap().map(
-        (k, v) => MapEntry(v, k as String),
+        (k, v) => MapEntry(v, 'UID $k'),
       ),
     };
     bool quickSelect = selectAccount.every((e) => e == selectAccount.first);
     return showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
+      context: pageContext,
+      builder: (dialogContext) => AlertDialog(
         title: Row(
           crossAxisAlignment: .start,
           mainAxisAlignment: .spaceBetween,
@@ -663,9 +660,9 @@ class LoginPageController extends GetxController
               style: const TextStyle(height: 1.5),
               TextSpan(
                 children: [
-                  const TextSpan(text: '账号切换'),
+                  const TextSpan(text: '账号管理'),
                   TextSpan(
-                    text: '\nmid为0时使用匿名',
+                    text: '\n已登录 ${Accounts.account.length} 个账号',
                     style: TextStyle(fontSize: 14, color: colorScheme.outline),
                   ),
                 ],
@@ -678,7 +675,7 @@ class LoginPageController extends GetxController
               ),
               onPressed: () {
                 quickSelect = !quickSelect;
-                (context as Element).markNeedsBuild();
+                (dialogContext as Element).markNeedsBuild();
               },
               child: Text(quickSelect ? '详细' : '快速'),
             ),
@@ -740,22 +737,34 @@ class LoginPageController extends GetxController
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () {
+              Get.back();
+              Get.toNamed('/loginPage')?.whenComplete(() {
+                if (pageContext.mounted) {
+                  switchAccountDialog(pageContext);
+                }
+              });
+            },
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: const Text('添加账号'),
+          ),
           TextButton(
             onPressed: Get.back,
             child: Text('取消', style: TextStyle(color: colorScheme.outline)),
           ),
           TextButton(
-            onPressed: () {
-              Get.back();
+            onPressed: () async {
               for (final type in AccountType.values) {
                 final index = type.index;
                 final account = quickSelect
                     ? selectAccount.first
                     : selectAccount[index];
                 if (account != Accounts.accountMode[index]) {
-                  Accounts.set(type, account);
+                  await Accounts.set(type, account);
                 }
               }
+              if (dialogContext.mounted) Get.back();
             },
             child: const Text('确定'),
           ),

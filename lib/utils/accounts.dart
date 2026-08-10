@@ -46,6 +46,20 @@ abstract final class Accounts {
     );
   }
 
+  static Future<void> add(LoginAccount newAccount) async {
+    final oldAccount = account.get(newAccount.mid.toString());
+    if (oldAccount != null) {
+      newAccount.type.addAll(oldAccount.type);
+    }
+
+    await newAccount.onChange();
+    for (int i = 0; i < AccountType.values.length; i++) {
+      if (accountMode[i].mid == newAccount.mid) {
+        accountMode[i] = newAccount;
+      }
+    }
+  }
+
   static Future<void> clear() async {
     await account.clear();
     for (int i = 0; i < AccountType.values.length; i++) {
