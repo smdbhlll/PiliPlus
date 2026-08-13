@@ -4,18 +4,28 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
+import 'package:PiliPlus/models/common/video/source_type.dart';
+import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
+    show PlaylistSource;
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/models/user/stat.dart';
+import 'package:PiliPlus/models_new/fav/fav_detail/data.dart';
+import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
+import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
+import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -27,6 +37,10 @@ class MineController extends CommonDataController<FavFolderData, FavFolderData>
   AccountService accountService = Get.find<AccountService>();
 
   int? favFolderCount;
+  List<FavFolderInfo> favFolders = const [];
+  final RxMap<int, LoadingState<FavDetailData>> favPreviewStates =
+      <int, LoadingState<FavDetailData>>{}.obs;
+  final RxList<int> padFavFolderIds = Pref.minePadFavFolderIds.obs;
 
   // 用户信息 头像、昵称、lv
   final Rx<UserInfoData> userInfo = UserInfoData().obs;
@@ -133,17 +147,131 @@ class MineController extends CommonDataController<FavFolderData, FavFolderData>
   @override
   bool customHandleResponse(bool isRefresh, Success<FavFolderData> response) {
     favFolderCount = response.response.count;
+    favFolders = response.response.list ?? const [];
+    _reconcilePadFavFolders();
     loadingState.value = response;
+    loadFavPreviews();
     return true;
+  }
+
+  FavFolderInfo? get defaultFavFolder => favFolders.firstOrNull;
+
+  List<FavFolderInfo> get padFavFolders {
+    if (favFolders.isEmpty) return const [];
+    final byId = {for (final folder in favFolders) folder.id: folder};
+    final selected = padFavFolderIds
+        .map((id) => byId[id])
+        .whereType<FavFolderInfo>()
+        .take(3)
+        .toList();
+    return selected.isEmpty ? [favFolders.first] : selected;
+  }
+
+  void _reconcilePadFavFolders() {
+    if (favFolders.isEmpty) return;
+    final validIds = favFolders.map((item) => item.id).toSet();
+    final reconciled = padFavFolderIds
+        .where(validIds.contains)
+        .take(3)
+        .toList();
+    if (reconciled.isEmpty) {
+      reconciled.add(favFolders.first.id);
+    }
+    if (!const ListEquality<int>().equals(padFavFolderIds, reconciled)) {
+      padFavFolderIds.assignAll(reconciled);
+      GStorage.setting.put(SettingBoxKey.minePadFavFolderIds, reconciled);
+    }
+  }
+
+  Future<void> updatePadFavFolders(List<int> ids) async {
+    final selected = ids.take(3).toList();
+    padFavFolderIds.assignAll(selected);
+    await GStorage.setting.put(SettingBoxKey.minePadFavFolderIds, selected);
+    await loadFavPreviews();
+  }
+
+  Future<void> loadFavPreviews() async {
+    final ids = DeviceUtils.isTablet
+        ? padFavFolders.map((folder) => folder.id).toSet()
+        : <int>{if (defaultFavFolder case final folder?) folder.id};
+    if (ids.isEmpty) {
+      favPreviewStates.clear();
+      return;
+    }
+    favPreviewStates.removeWhere((id, _) => !ids.contains(id));
+    await Future.wait(ids.map(loadFavPreview));
+  }
+
+  Future<void> loadFavPreview(int mediaId) async {
+    favPreviewStates[mediaId] = LoadingState.loading();
+    favPreviewStates[mediaId] = await FavHttp.userFavFolderDetail(
+      mediaId: mediaId,
+      pn: 1,
+      ps: 8,
+    );
+  }
+
+  void openFavFolder(FavFolderInfo folder) {
+    Get.toNamed(
+      '/favDetail',
+      arguments: folder,
+      parameters: {
+        'mediaId': folder.id.toString(),
+        'heroTag': 'mine-fav-${folder.id}',
+      },
+    )?.whenComplete(_refreshAfterFavPage);
+  }
+
+  void _refreshAfterFavPage() => onRefresh(isManual: false);
+
+  void openFavItem(
+    FavFolderInfo folder,
+    FavDetailItemModel item,
+    int index,
+  ) {
+    if (!const [0, 16].contains(item.attr)) {
+      Get.toNamed('/member?mid=${item.upper?.mid}');
+      return;
+    }
+    switch (item.type) {
+      case 12:
+        if (item.id case final id?) {
+          AudioPage.toAudioPage(
+            oid: id,
+            itemType: 3,
+            from: PlaylistSource.AUDIO_CARD,
+          );
+        }
+        return;
+      case 24:
+        PageUtils.viewPgc(seasonId: item.ogv?.seasonId, epId: item.id);
+        return;
+      default:
+        final cid = item.ugc?.firstCid;
+        if (cid == null || item.bvid == null) return;
+        PageUtils.toVideoPage(
+          bvid: item.bvid,
+          cid: cid,
+          cover: item.cover,
+          title: item.title,
+          extraArguments: {
+            'sourceType': SourceType.fav,
+            'mediaId': folder.id,
+            'oid': item.id,
+            'favTitle': folder.title,
+            'count': folder.mediaCount,
+            'desc': true,
+            'isContinuePlaying': index != 0,
+            'isOwner': folder.mid == Accounts.main.mid,
+          },
+        );
+        return;
+    }
   }
 
   @override
   Future<LoadingState<FavFolderData>> customGetData() {
-    return FavHttp.userfavFolder(
-      pn: 1,
-      ps: 20,
-      mid: Accounts.main.mid,
-    );
+    return FavHttp.allFavFolders(Accounts.main.mid);
   }
 
   static void onChangeAnonymity() {
@@ -303,6 +431,8 @@ class MineController extends CommonDataController<FavFolderData, FavFolderData>
     } else {
       userInfo.value = UserInfoData();
       userStat.value = const UserStat();
+      favFolders = const [];
+      favPreviewStates.clear();
       loadingState.value = LoadingState.loading();
     }
   }

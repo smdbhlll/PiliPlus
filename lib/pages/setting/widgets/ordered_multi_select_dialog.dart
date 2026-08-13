@@ -1,18 +1,21 @@
 import 'package:PiliPlus/pages/setting/widgets/checkbox_num_list_tile.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
 class OrderedMultiSelectDialog<T> extends StatefulWidget {
   final Iterable<T> initValues;
   final String title;
   final Map<T, String> values;
+  final int? maxSelectionCount;
 
   const OrderedMultiSelectDialog({
     super.key,
     required this.initValues,
     required this.values,
     required this.title,
+    this.maxSelectionCount,
   });
 
   @override
@@ -54,6 +57,11 @@ class _OrderedMultiSelectDialogState<T>
                     ),
                     onChanged: (value) {
                       if (value == null) {
+                        if (widget.maxSelectionCount case final max?
+                            when _tempValues.length >= max) {
+                          SmartDialog.showToast('最多选择$max项');
+                          return;
+                        }
                         _tempValues[i.key] = _tempValues.length + 1;
                         (context as Element).markNeedsBuild();
                       } else {

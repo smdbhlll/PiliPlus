@@ -24,8 +24,10 @@ import 'package:PiliPlus/models/dynamics/result.dart'
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -498,6 +500,15 @@ List<SettingsModel> get extraSettings => [
     setKey: SettingBoxKey.enableQuickFav,
     onTap: _showFavDialog,
     defaultVal: false,
+  ),
+  NormalModel(
+    title: 'Pad我的页收藏夹',
+    getSubtitle: () {
+      final count = Pref.minePadFavFolderIds.length;
+      return count == 0 ? '默认显示默认收藏夹' : '已选$count个，点击选择并排序';
+    },
+    leading: const Icon(Icons.view_agenda_outlined),
+    onTap: _showMinePadFavDialog,
   ),
   SwitchModel(
     title: '评论区搜索关键词',
@@ -1009,6 +1020,49 @@ Future<void> _showFavDialog(BuildContext context) async {
     } else {
       res.toast();
     }
+  }
+}
+
+Future<void> _showMinePadFavDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  if (!Accounts.main.isLogin) {
+    SmartDialog.showToast('请先登录');
+    return;
+  }
+  final response = await FavHttp.allFavFolders(Accounts.main.mid);
+  if (response case Success(response: final data)) {
+    final folders = data.list;
+    if (folders == null || folders.isEmpty) {
+      SmartDialog.showToast('暂无可选收藏夹');
+      return;
+    }
+    final validIds = folders.map((folder) => folder.id).toSet();
+    final initial = Pref.minePadFavFolderIds.where(validIds.contains).toList();
+    if (!context.mounted) return;
+    final selected = await showDialog<List<int>>(
+      context: context,
+      builder: (context) => OrderedMultiSelectDialog<int>(
+        title: '选择1-3个收藏夹',
+        initValues: initial.isEmpty ? [folders.first.id] : initial,
+        values: {for (final folder in folders) folder.id: folder.title},
+        maxSelectionCount: 3,
+      ),
+    );
+    if (selected == null) return;
+    if (selected.isEmpty) {
+      SmartDialog.showToast('至少选择1个收藏夹');
+      return;
+    }
+    await GStorage.setting.put(SettingBoxKey.minePadFavFolderIds, selected);
+    setState();
+    try {
+      await Get.find<MineController>().updatePadFavFolders(selected);
+    } catch (_) {}
+    SmartDialog.showToast('设置成功');
+  } else {
+    response.toast();
   }
 }
 

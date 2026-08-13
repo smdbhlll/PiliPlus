@@ -13,14 +13,14 @@ import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
-import 'package:PiliPlus/pages/mine/widgets/item.dart';
+import 'package:PiliPlus/pages/mine/widgets/fav_preview.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
+import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/material.dart' hide ListTile;
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
@@ -452,7 +452,6 @@ class _MediaPageState extends CommonPageState<MinePage>
           color: theme.dividerColor.withValues(alpha: 0.1),
         ),
         ListTile(
-          onTap: () => Get.toNamed('/fav')?.whenComplete(_autoRefresh),
           dense: true,
           title: Padding(
             padding: const EdgeInsets.only(left: 10),
@@ -474,13 +473,6 @@ class _MediaPageState extends CommonPageState<MinePage>
                         color: secondary,
                       ),
                     ),
-                  WidgetSpan(
-                    child: Icon(
-                      Icons.arrow_forward_ios,
-                      size: 18,
-                      color: secondary,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -491,72 +483,71 @@ class _MediaPageState extends CommonPageState<MinePage>
             icon: const Icon(Icons.refresh, size: 20),
           ),
         ),
-        _buildFavBody(theme, secondary, controller.loadingState.value),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.folder_copy_outlined, size: 18),
+                label: const Text('打开所有收藏夹'),
+                onPressed: () =>
+                    Get.toNamed('/fav')?.whenComplete(_autoRefresh),
+              ),
+              if (controller.defaultFavFolder case final folder?)
+                ActionChip(
+                  avatar: const Icon(Icons.folder_open_outlined, size: 18),
+                  label: const Text('打开默认收藏夹'),
+                  onPressed: () => controller.openFavFolder(folder),
+                ),
+            ],
+          ),
+        ),
+        Obx(
+          () => _buildFavBody(controller.loadingState.value),
+        ),
       ],
     );
   }
 
-  Widget _buildFavBody(
-    ThemeData theme,
-    Color secondary,
-    LoadingState loadingState,
-  ) {
+  Widget _buildFavBody(LoadingState loadingState) {
     return switch (loadingState) {
-      Loading() => const SizedBox.shrink(),
+      Loading() => const SizedBox(height: 154, child: _FavPreviewLoading()),
       Success(:final response) => Builder(
         builder: (context) {
           List<FavFolderInfo>? favFolderList = response.list;
           if (favFolderList == null || favFolderList.isEmpty) {
-            return const SizedBox.shrink();
+            return const SizedBox(
+              height: 100,
+              child: Center(child: Text('暂无收藏夹')),
+            );
           }
-          bool flag = (controller.favFolderCount ?? 0) > favFolderList.length;
-          return SizedBox(
-            height: 200,
-            child: ListView.separated(
-              controller: controller.scrollController,
-              padding: const .only(left: 20, top: 10, right: 20),
-              itemCount: response.list.length + (flag ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (flag && index == favFolderList.length) {
-                  return Padding(
-                    padding: const .only(bottom: 35),
-                    child: Center(
-                      child: IconButton(
-                        tooltip: '查看更多',
-                        style: ButtonStyle(
-                          padding: const WidgetStatePropertyAll(.zero),
-                          backgroundColor: WidgetStatePropertyAll(
-                            theme.colorScheme.secondaryContainer.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                        ),
-                        onPressed: () =>
-                            Get.toNamed('/fav')?.whenComplete(_autoRefresh),
-                        icon: Icon(
-                          Icons.arrow_forward_ios,
-                          size: 18,
-                          color: secondary,
-                        ),
-                      ),
-                    ),
-                  );
-                } else {
-                  return FavFolderItem(
-                    heroTag: Utils.generateRandomString(8),
-                    item: response.list[index],
-                    onPop: _autoRefresh,
-                  );
-                }
-              },
-              scrollDirection: .horizontal,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-            ),
+          final isTablet = context.isTablet;
+          final folders = isTablet
+              ? controller.padFavFolders
+              : [favFolderList.first];
+          return Column(
+            children: [
+              for (final folder in folders)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: FavPreviewRow(
+                    folder: folder,
+                    state: controller.favPreviewStates[folder.id],
+                    isTablet: isTablet,
+                    onOpenFolder: () => controller.openFavFolder(folder),
+                    onOpenItem: (item, index) =>
+                        controller.openFavItem(folder, item, index),
+                    onRetry: () => controller.loadFavPreview(folder.id),
+                  ),
+                ),
+            ],
           );
         },
       ),
       Error(:final errMsg) => SizedBox(
-        height: 160,
+        height: 120,
         child: Center(
           child: Text(
             errMsg ?? '',
@@ -566,4 +557,13 @@ class _MediaPageState extends CommonPageState<MinePage>
       ),
     };
   }
+}
+
+class _FavPreviewLoading extends StatelessWidget {
+  const _FavPreviewLoading();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
 }
