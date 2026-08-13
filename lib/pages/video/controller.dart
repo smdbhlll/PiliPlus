@@ -789,6 +789,24 @@ class VideoDetailController extends GetxController
 
   Volume? volume;
 
+  Future<int> _historyAccountProgress() async {
+    final historyAccount = Accounts.history;
+    if (!historyAccount.isLogin || historyAccount == Accounts.video) {
+      return data.lastPlayTime;
+    }
+
+    final result = await VideoHttp.videoUrl(
+      cid: cid.value,
+      bvid: bvid,
+      epid: epId,
+      seasonId: seasonId,
+      tryLook: false,
+      videoType: _actualVideoType ?? videoType,
+      account: historyAccount,
+    );
+    return result.dataOrNull?.lastPlayTime ?? 0;
+  }
+
   // 视频链接
   /// TODO: merge [DownloadHttp.getVideoUrl].
   Future<void> queryVideoUrl({
@@ -840,7 +858,7 @@ class VideoDetailController extends GetxController
         if (progress != null) {
           defaultST = Duration(milliseconds: progress);
         } else {
-          defaultST = Duration(milliseconds: data.lastPlayTime);
+          defaultST = Duration(milliseconds: await _historyAccountProgress());
         }
       }
 
