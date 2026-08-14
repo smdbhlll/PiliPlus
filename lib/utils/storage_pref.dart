@@ -894,13 +894,6 @@ abstract final class Pref {
 
   static int? get quickFavId => _setting.get(SettingBoxKey.quickFavId);
 
-  static List<int> get minePadFavFolderIds => List<int>.from(
-    _setting.get(
-      SettingBoxKey.minePadFavFolderIds,
-      defaultValue: const <int>[],
-    ),
-  );
-
   static bool get tempPlayerConf =>
       _setting.get(SettingBoxKey.tempPlayerConf, defaultValue: false);
 

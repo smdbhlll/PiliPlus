@@ -138,7 +138,6 @@ abstract final class SettingBoxKey {
       dynamicDetailRatio = 'dynamicDetailRatio',
       directExitOnBack = 'directExitOnBack',
       quickFavId = 'quickFavId',
-      minePadFavFolderIds = 'minePadFavFolderIds',
       showFsScreenshotBtn = 'showFsScreenshotBtn',
       showFsLockBtn = 'showFsLockBtn',
       silentDownImg = 'silentDownImg',

@@ -14,7 +14,6 @@ import 'package:PiliPlus/models_new/space/space_cheese/data.dart';
 import 'package:PiliPlus/models_new/space/space_fav/data.dart';
 import 'package:PiliPlus/models_new/sub/sub_detail/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:dio/dio.dart';
 
@@ -55,7 +54,6 @@ abstract final class FavHttp {
     required int mediaId,
     required int pn,
     required int ps,
-    Account? account,
     String keyword = '',
     FavOrderType order = FavOrderType.mtime,
     int type = 0,
@@ -72,7 +70,6 @@ abstract final class FavHttp {
         'tid': 0,
         'platform': 'web',
       },
-      options: account == null ? null : Options(extra: {'account': account}),
     );
     if (res.data['code'] == 0) {
       return Success(FavDetailData.fromJson(res.data['data']));
