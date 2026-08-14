@@ -52,7 +52,7 @@ class FavPreviewRow extends StatelessWidget {
 
   Widget _buildContent(BuildContext context) {
     return switch (state) {
-      null || Loading() => const _FavPreviewSkeleton(),
+      null || Loading() => _FavPreviewSkeleton(isTablet: isTablet),
       Error(:final errMsg) => _FavPreviewMessage(
         message: errMsg ?? '加载失败',
         actionLabel: '重试',
@@ -87,16 +87,17 @@ class FavPreviewRow extends StatelessWidget {
         ],
       );
     }
+    final visibleItems = items.take(8).toList();
     return ListView.separated(
       padding: const EdgeInsets.only(right: 20),
       scrollDirection: Axis.horizontal,
-      itemCount: items.length + 1,
+      itemCount: visibleItems.length + 1,
       separatorBuilder: (_, _) => const SizedBox(width: 12),
       itemBuilder: (context, index) {
-        if (index == items.length) {
+        if (index == visibleItems.length) {
           return _MoreEntry(onTap: onOpenFolder);
         }
-        final item = items[index];
+        final item = visibleItems[index];
         return _FavVideoPreviewCard(
           item: item,
           onTap: () => onOpenItem(item, index),
@@ -347,39 +348,97 @@ class _MoreEntry extends StatelessWidget {
 }
 
 class _FavPreviewSkeleton extends StatelessWidget {
-  const _FavPreviewSkeleton();
+  const _FavPreviewSkeleton({required this.isTablet});
+
+  final bool isTablet;
 
   @override
   Widget build(BuildContext context) {
     final color = ColorScheme.of(context).surfaceContainerHighest;
-    return SizedBox(
-      height: 132,
-      child: Row(
-        children: List.generate(
-          3,
-          (_) => Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: SizedBox(
-              width: 156,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio16x9,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: Style.mdRadius,
+    if (!isTablet) {
+      return Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 8),
+                Text('正在加载收藏内容...'),
+              ],
+            ),
+          ),
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: SizedBox(
+                height: 82,
+                child: Row(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: Style.aspectRatio16x9,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: Style.mdRadius,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(height: 12, width: 130, color: color),
-                  const SizedBox(height: 6),
-                  Container(height: 10, width: 82, color: color),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(height: 14, color: color),
+                          const SizedBox(height: 8),
+                          FractionallySizedBox(
+                            widthFactor: 0.72,
+                            child: Container(height: 14, color: color),
+                          ),
+                          const Spacer(),
+                          FractionallySizedBox(
+                            widthFactor: 0.45,
+                            child: Container(height: 10, color: color),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+        ],
+      );
+    }
+    return SizedBox(
+      height: 132,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: 3,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, _) => SizedBox(
+          width: 156,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: Style.aspectRatio16x9,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: Style.mdRadius,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(height: 12, width: 130, color: color),
+              const SizedBox(height: 6),
+              Container(height: 10, width: 82, color: color),
+            ],
           ),
         ),
       ),

@@ -204,11 +204,21 @@ class MineController extends CommonDataController<FavFolderData, FavFolderData>
 
   Future<void> loadFavPreview(int mediaId) async {
     favPreviewStates[mediaId] = LoadingState.loading();
-    favPreviewStates[mediaId] = await FavHttp.userFavFolderDetail(
-      mediaId: mediaId,
-      pn: 1,
-      ps: 8,
-    );
+    try {
+      final state = await FavHttp.userFavFolderDetail(
+        mediaId: mediaId,
+        pn: 1,
+        ps: 20,
+        account: Accounts.main,
+      ).timeout(const Duration(seconds: 15));
+      if (!isClosed) {
+        favPreviewStates[mediaId] = state;
+      }
+    } catch (_) {
+      if (!isClosed) {
+        favPreviewStates[mediaId] = const Error('收藏内容加载失败');
+      }
+    }
   }
 
   void openFavFolder(FavFolderInfo folder) {
