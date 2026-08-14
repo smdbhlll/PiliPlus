@@ -98,6 +98,29 @@ jobs:
               shell: pwsh
               run: lib/scripts/build.ps1 android
 
+            - name: Patch media kit checksums
+              if: ${{ github.event_name == 'workflow_dispatch' }}
+              shell: bash
+              run: |
+                  flutter pub get
+                  media_kit_gradle="$(find "$PUB_CACHE/git" -path '*/libs/android/media_kit_libs_android_video/android/build.gradle' -print -quit)"
+                  test -n "$media_kit_gradle"
+
+                  replace_checksum() {
+                    local old_checksum="$1"
+                    local new_checksum="$2"
+                    if grep -q "$new_checksum" "$media_kit_gradle"; then
+                      return
+                    fi
+                    grep -q "$old_checksum" "$media_kit_gradle"
+                    sed -i "s/$old_checksum/$new_checksum/g" "$media_kit_gradle"
+                  }
+
+                  # The upstream vnext assets were replaced on 2026-08-13.
+                  replace_checksum 2451ce9f388c67cf19e26e1f8f4caf0c 7b99319dd82f2f5af0471b4b6eea90f6
+                  replace_checksum 9d6caaa4d6bf660f4d9a611c4deab5af dca808ed563275ecdafcd2c002e7b5e6
+                  replace_checksum e54e49b7c87d2367c515d7c24c934fbb aadbf500b0d7dcdd84ff3bff69bcfb93
+
             - name: Flutter Build Release Apk
               if: ${{ github.event_name == 'workflow_dispatch' }}
               run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --pub
